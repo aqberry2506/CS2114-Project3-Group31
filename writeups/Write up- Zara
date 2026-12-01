@@ -1,1 +1,41 @@
+1. What changed from the spec, and why?
 
+Our initial design gave us a good starting point, but as we started implementing the auction simulator, we realized there were several ways to 
+improve the user's experience. We introduced multiple bidding rounds, automatic bidding based on bidder preferences, and the ability to 
+save auction results. We also made changes to how the console displayed information and handled user input. These changes helped make the 
+simulator more interactive and closer to how an actual auction would work.
+
+2. What does “separation of concerns” mean to you after this project?
+
+After working on this project, I understand separation of concerns as dividing a program into smaller parts so that each part has a specific 
+purpose. While working with AuctionConsole, I understood why displaying information should be separate from processing bids and managing
+the auction. It also made debugging easier because I could narrow down which class was responsible for a particular problem instead of going 
+through the entire program.
+
+3. Where did keeping the model and view apart pay off?
+
+Keeping the model and view separate was especially helpful when we were making changes to the console. We could change how the current item, 
+bidding information, and error messages were displayed without interfering with the actual auction functionality. It also made testing
+easier since we could check whether the auction was functioning correctly without having to interact with the console every time.
+
+4. What did adding your D4 feature reveal about your design — and what would you draw differently if you started over?
+
+Adding the Bid Loops feature made me realize how important it is to consider future changes when designing a program. 
+Even though our initial design worked, adding another feature required us to reconsider how certain classes interacted with each other.
+If I were to start over, I would spend more time planning how updates are communicated between the model, view, and controller.
+I would also account for multiple bidding rounds in our original design.
+
+5. Where did MVC feel like overhead, and how did you handle it?
+
+MVC sometimes made implementing simple features more complicated than I expected. Something as simple as displaying a message or 
+updating the auction status involved communication between multiple classes. While working with AuctionConsole, it was sometimes 
+difficult to figure out where an update should happen. We handled this by making the responsibilities of each class clearer and
+reducing unnecessary updates.
+
+6. How did your approach to using GenAI shift across all three projects?
+
+At the beginning of the semester, I mainly used GenAI to help me understand unfamiliar concepts and figure out why certain parts
+of my code were not working. As the projects became more complex, I started using it more for debugging, brainstorming different 
+approaches, and reviewing my implementation against the project requirements. Project 3 also taught me that AI-generated suggestions 
+do not always fit into an existing design. I learned to evaluate its suggestions, understand the code before implementing it, and test
+any changes rather than assuming they would work.
