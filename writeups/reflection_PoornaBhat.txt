@@ -1,0 +1,25 @@
+1. 
+One of the aspects that changed from the spec was the functionality of the AuctionConsole class. Instead of having the view,
+model, and controller be interconnected, the flow of the model is only pointed in one direction (view -> controller -> model), and 
+AuctionConsole plays a large role in this change. The AuctionConsole no longer holds onto copies of the model as anticipated in the spec.
+Instead, it grabs necessary information by using getter methods such as 'sim.getCurrentLoop()', enforcing the view and model boundaries. 
+
+2. 
+After this project, I realized the significance of each section (view, controller, model), and the contributions it contains towards the
+entire project. To me, "separation of concerns" now means that each section in a programming project has its own set of responsibilities 
+that do not interact with other sections in order to improve debugging, independent testing, and readability. 
+
+3. 
+Keeping the view and the model apart was beneficial when it came to testing reliability and making the program more efficient. JUnit tests
+and other model aspects, such as adding items and bidders, can be carried out without affecting the view of the game for the user. Similarly,
+an active bidding will not affect the jUnit tests running in the background of the program because of the seperated functions. 
+
+4. 
+Changes that we implemented in our D4 submission involved editing the AuctionSim and AuctionConsole to make sure that loops and participants were 
+actively tracked by the program. It reveals that our core data structures were solidified from the start, and didn't require any structural changes, 
+while the Bid Loop was the one that needed the most attention and revision. Something that could have been done differently in this project is possibly
+adding an observer feature, so that updates on bidding rounds in the view could automatically adjust
+
+5. 
+The MVC felt a little overhead when creating the 
+
