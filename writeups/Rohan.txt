@@ -1,0 +1,15 @@
+Rohan Pandey - Individual Writeup
+
+What changed from our spec and why
+
+The biggest change I was involved in was in regards to the queue implementation. In our scope we planned two separate singly linked queues, one for bidders and one for items. When I started writing the model, I realized both queues needed the exact same operations, so we made one generic AuctionQueue<T> built from Node<T> and used it twice. That saved us from writing and testing the same code twice. The second change was that the Deliverable 2 method signatures were not quite enough once the controller existed. The controller needed to know when a round was over without knowing the auction rules itself, so I added helper methods to AuctionSim such as isReadyToClose(), isRoundActive() and getClosedItems(). We also added addWonItem() and getWonItems() to Bidder, which answered one of our open questions from the scope about how to track which items each bidder won.
+
+What "separation of concerns" means to me now versus Week 10
+
+In Week 10, I thought separation of concerns mostly meant splitting code into different files so it looked organized. Now I think it is really about deciding which class is allowed to make which decisions. A good example from our project is bid validation. The controller only checks whether the input is a number at all, while AuctionSim decides whether a bid is actually allowed (higher than the current bid and within the bidder's budget). Neither class does the other's job.
+
+Where MVC helped and where it got in the way
+
+MVC helped the most while I was building the model. Because the model did not depend on the view, I could write ModelDriver and check that a full auction worked before AuctionConsole even existed, and Austin could write JUnit tests for the model at the same time.
+
+It got in the way for small features. Showing the loop number on screen meant adding a getter to the model, updating refresh() in the view, and making sure the controller called refresh() at the right times, which is three classes for one line of output. Several controller methods are also mostly pass-through calls that just forward to AuctionSim and then refresh the view. I also learned that a perfectly strict boundary is hard to keep in practice: our diagram says the view and model never talk directly, but the console still reads model getters to display state. I think that is acceptable because all input still goes through the controller, but it showed me that our diagram was more ideal than our code.
