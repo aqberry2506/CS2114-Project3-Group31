@@ -21,5 +21,9 @@ while the Bid Loop was the one that needed the most attention and revision. Some
 adding an observer feature, so that updates on bidding rounds in the view could automatically adjust
 
 5. 
-The MVC felt a little overhead when creating the 
+The MVC felt a little overhead when creating the bidding loop due to the large amounts of trial and error that came with making it functional within the program. We handled it by collaborating as a group and adjusting each and every one of our parts to accomodate.
+
+6. 
+My approach towards GenAI changed as I started to rely on it less and less. I believe this is because my knowledge in coding 
+improved as I went further into this project. By the last deliverable, I used GenAI for inspiration and to brainstorm ideas, but the code ended up being created by myself. 
 
