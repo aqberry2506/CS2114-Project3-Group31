@@ -33,6 +33,7 @@ public class AuctionQueueTest
         assertFalse(queue.isEmpty());
         assertEquals(1, queue.size());
         assertEquals("First", queue.peek());
+        assertEquals(1, queue.size());
     }
 
 
@@ -42,6 +43,8 @@ public class AuctionQueueTest
         assertThrows(IllegalArgumentException.class, () -> {
             queue.enqueue(null);
         });
+        assertTrue(queue.isEmpty());
+        assertEquals(0, queue.size());
     }
 
 
@@ -57,22 +60,25 @@ public class AuctionQueueTest
         assertEquals("B", queue.dequeue());
         assertEquals("C", queue.dequeue());
         assertTrue(queue.isEmpty());
+        assertEquals(0, queue.size());
     }
-    
+
+
     @Test
     public void testInterleavedOperations()
     {
         queue.enqueue("A");
         queue.enqueue("B");
         assertEquals("A", queue.dequeue());
-        
+
         queue.enqueue("C");
         assertEquals("B", queue.peek());
         assertEquals("B", queue.dequeue());
-        
+
         assertEquals("C", queue.dequeue());
         assertTrue(queue.isEmpty());
     }
+
 
     @Test
     public void testDequeueEmptyThrowsException()

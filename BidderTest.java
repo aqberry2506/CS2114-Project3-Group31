@@ -23,6 +23,7 @@ public class BidderTest
         assertEquals("Bob", bidder.getName());
         assertEquals(500.0, bidder.getBudget());
         assertEquals("Sports", bidder.getPreference());
+        assertEquals(0.0, bidder.getMaxProxyBid(), 0.001);
         assertTrue(bidder.getWonItems().isEmpty());
     }
 
@@ -71,5 +72,43 @@ public class BidderTest
         assertThrows(
             IllegalArgumentException.class,
             () -> bidder.addWonItem(null));
+        assertThrows(
+            UnsupportedOperationException.class,
+            () -> bidder.getWonItems().clear());
+    }
+
+
+    @Test
+    public void testProxyLimitAndPreferenceBoost()
+    {
+        assertEquals(0.0, bidder.getEffectiveProxyLimit("Sports"), 0.001);
+
+        bidder.setMaxProxyBid(200.0);
+        assertEquals(200.0, bidder.getMaxProxyBid(), 0.001);
+
+        // Non-matching category uses base cap
+        assertEquals(200.0, bidder.getEffectiveProxyLimit("Art"), 0.001);
+
+        // Matching category ("sports") gives +10% boost -> 220.0
+        assertEquals(220.0, bidder.getEffectiveProxyLimit("sports"), 0.001);
+
+        // Boost is capped by current budget (500.0)
+        bidder.setMaxProxyBid(480.0);
+        assertEquals(500.0, bidder.getEffectiveProxyLimit("Sports"), 0.001);
+    }
+
+
+    @Test
+    public void testInvalidProxyBidLimit()
+    {
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> bidder.setMaxProxyBid(-10.0));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> bidder.setMaxProxyBid(550.0));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> bidder.setMaxProxyBid(Double.NaN));
     }
 }

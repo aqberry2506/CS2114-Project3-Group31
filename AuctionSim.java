@@ -1,250 +1,418 @@
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
  * Core auction simulation. Owns the item queue and the bidder queue, runs one
- * item at a time, evaluates bids, and decides winners.
- *
- * MVP rules: each bidder gets exactly one turn per item (bid or pass). The
- * highest valid bid wins and only the winner pays. If everybody passes, the
- * item will not be sold. After a bidder's turn, they will move to the back of
- * the queue. When an item closes, the queue is rotated one extra place
- * so a different bidder goes first on the next item.
+ * item at a time, evaluates bids, and decides winners. MVP rules: each bidder
+ * gets exactly one turn per item (bid or pass). The highest valid bid wins and
+ * only the winner pays. If everybody passes, the item will not be sold. After a
+ * bidder's turn, they will move to the back of the queue. When an item closes,
+ * the queue is rotated one extra place so a different bidder goes first on the
+ * next item. 
  * 
- * Deliverable 4 update: Supports multi-round Bid Loops where active bidders
- * go around the queue repeatedly until competition narrows or max loops are hit.
+ * Deliverable 4 update: Supports multi-round Bid Loops where active
+ * bidders go around the queue repeatedly until competition narrows or max loops
+ * are hit.
  */
-public class AuctionSim {
+public class AuctionSim
+{
+    public static final int DEFAULT_MAX_LOOPS = 3;
+    public static final double PROXY_BID_INCREMENT = 5.0;
 
-    private final AuctionQueue<Item> itemQueue;
-    private final AuctionQueue<Bidder> bidderQueue;
-    private Item currentActiveItem;
-    private int turnsRemaining;
-    private Item lastClosedItem;
+    private final AuctionQueue<Bidder> bidders;
+    private final AuctionQueue<Item> items;
     private final List<Item> closedItems;
+    private final List<Bidder> allBidders;
+    private final List<AuctionListener> listeners;
+
+    private Item currentItem;
+    private Item lastClosedItem;
     private int currentLoop;
-    private static final int MAX_LOOPS = 3;
+    private final int maxLoops;
+    private int turnsRemainingInLoop;
+    private boolean roundActive;
 
-    /**
-     * Creates an empty simulation.
-     */
-    public AuctionSim() {
-        itemQueue = new AuctionQueue<>();
-        bidderQueue = new AuctionQueue<>();
-        currentActiveItem = null;
-        turnsRemaining = 0;
-        lastClosedItem = null;
-        closedItems = new ArrayList<>();
-        currentLoop = 0;
+    public AuctionSim()
+    {
+        this(DEFAULT_MAX_LOOPS);
     }
 
-    /**
-     * Adds a bidder to the back of the bidder queue.
-     *
-     * @param bidder the bidder to add
-     * @throws IllegalArgumentException if bidder is null
-     */
-    public void addBidder(Bidder bidder) {
-        if (bidder == null) {
-            throw new IllegalArgumentException("Bidder cannot be null");
+
+    public AuctionSim(int maxLoops)
+    {
+        if (maxLoops <= 0)
+        {
+            throw new IllegalArgumentException("Max loops must be positive.");
         }
-        bidderQueue.enqueue(bidder);
+        this.bidders = new AuctionQueue<>();
+        this.items = new AuctionQueue<>();
+        this.closedItems = new ArrayList<>();
+        this.allBidders = new ArrayList<>();
+        this.listeners = new ArrayList<>();
+        this.maxLoops = maxLoops;
+        this.currentLoop = 0;
+        this.turnsRemainingInLoop = 0;
+        this.roundActive = false;
     }
 
-    /**
-     * Adds an item to the back of the item queue.
-     *
-     * @param item the item to add
-     * @throws IllegalArgumentException if item is null
-     */
-    public void addItem(Item item) {
-        if (item == null) {
-            throw new IllegalArgumentException("Item cannot be null");
+    // --- Observer Management ---
+
+
+    public void addListener(AuctionListener listener)
+    {
+        if (listener == null)
+        {
+            throw new IllegalArgumentException("Listener cannot be null.");
         }
-        itemQueue.enqueue(item);
+        listeners.add(listener);
     }
 
-    /**
-     * Starts the auction for the next item in the queue. Every bidder will get
-     * one turn.
-     *
-     * @return the item now up for auction
-     * @throws IllegalStateException if a round is already running, there are
-     *                               no items, or there are no bidders
-     */
-    public Item startNextItem() {
-        if (currentActiveItem != null) {
-            throw new IllegalStateException("An item is already being auctioned");
+
+    private void notifyListeners(String message)
+    {
+        for (AuctionListener listener : listeners)
+        {
+            listener.onStateChanged(message);
         }
-        if (itemQueue.isEmpty()) {
-            throw new IllegalStateException("There are no items to auction");
+    }
+
+    // --- Setup Methods ---
+
+
+    public void addBidder(Bidder bidder)
+    {
+        if (bidder == null)
+        {
+            throw new IllegalArgumentException("Bidder cannot be null.");
         }
-        if (bidderQueue.isEmpty()) {
-            throw new IllegalStateException("There are no bidders");
+        bidders.enqueue(bidder);
+        allBidders.add(bidder);
+    }
+
+
+    public void addItem(Item item)
+    {
+        if (item == null)
+        {
+            throw new IllegalArgumentException("Item cannot be null.");
         }
-        currentActiveItem = itemQueue.dequeue();
-        turnsRemaining = bidderQueue.size();
+        items.enqueue(item);
+    }
+
+
+    public boolean hasMoreItems()
+    {
+        return !items.isEmpty();
+    }
+
+
+    public int getBidderCount()
+    {
+        return bidders.size();
+    }
+
+    // --- Round & Bid Loop Lifecycle ---
+
+
+    public Item startNextItem()
+    {
+        if (roundActive)
+        {
+            throw new IllegalStateException(
+                "An auction round is already active.");
+        }
+        if (items.isEmpty())
+        {
+            throw new IllegalStateException("No items remaining to auction.");
+        }
+        if (bidders.isEmpty())
+        {
+            throw new IllegalStateException(
+                "No bidders registered for the auction.");
+        }
+
+        currentItem = items.dequeue();
         currentLoop = 1;
-        return currentActiveItem;
+        turnsRemainingInLoop = bidders.size();
+        roundActive = true;
+
+        notifyListeners(
+            "Started auction for '" + currentItem.getName() + "' (Start: $"
+                + String.format("%.2f", currentItem.getStartPrice())
+                + ", Category: " + currentItem.getCategory() + ")");
+        return currentItem;
     }
 
+
+    public boolean isRoundActive()
+    {
+        return roundActive;
+    }
+
+
+    public Item getCurrentItem()
+    {
+        return currentItem;
+    }
+
+
+    public Bidder getCurrentBidder()
+    {
+        if (!roundActive)
+        {
+            throw new IllegalStateException("No active auction round.");
+        }
+        return bidders.peek();
+    }
+
+
+    public int getCurrentLoop()
+    {
+        return currentLoop;
+    }
+
+
+    public int getMaxLoops()
+    {
+        return maxLoops;
+    }
+
+
+    public boolean isReadyToClose()
+    {
+        return roundActive && currentLoop > maxLoops;
+    }
+
+
     /**
-     * Tries to place a bid for the bidder whose turn it is. A valid bid is a
-     * finite amount above the current highest bid and no more than the
-     * bidder's remaining budget. If valid, it is recorded and the turn
-     * advances. If not, nothing changes and the same bidder keeps the turn so
-     * they can try again or pass.
+     * Attempts to place a bid for the current bidder.
      *
-     * @param amount the bid amount
-     * @return true if the bid was accepted, false if it was rejected
-     * @throws IllegalStateException if there is no active turn
+     * @param amount
+     *            proposed bid amount
+     * @return true if valid and recorded; false if too low or exceeds budget
      */
-    public boolean placeBid(double amount) {
-        requireActiveTurn();
-        Bidder bidder = bidderQueue.peek();
-        if (!Double.isFinite(amount)
-            || amount <= currentActiveItem.getCurrentBid()
-            || amount > bidder.getBudget()) {
+    public boolean placeBid(double amount)
+    {
+        if (!roundActive || isReadyToClose())
+        {
+            throw new IllegalStateException("No active turn to place a bid.");
+        }
+        Bidder bidder = bidders.peek();
+        if (Double.isNaN(amount) || Double.isInfinite(amount)
+            || amount <= currentItem.getCurrentBid()
+            || amount > bidder.getBudget())
+        {
             return false;
         }
-        currentActiveItem.recordBid(bidder, amount);
+
+        currentItem.recordBid(bidder, amount);
+        notifyListeners(
+            bidder.getName() + " bid $" + String.format("%.2f", amount) + " on "
+                + currentItem.getName());
         advanceTurn();
         return true;
     }
 
+
     /**
-     * The current bidder passes and the queue rotates to the next bidder.
-     *
-     * @throws IllegalStateException if there is no active turn
+     * Passes the current bidder's turn and rotates the bidder queue.
      */
-    public void passTurn() {
-        requireActiveTurn();
+    public void passTurn()
+    {
+        if (!roundActive || isReadyToClose())
+        {
+            throw new IllegalStateException("No active turn to pass.");
+        }
+        Bidder bidder = bidders.peek();
+        notifyListeners(bidder.getName() + " passed.");
         advanceTurn();
     }
 
+
     /**
-     * Ends the current item once every bidder has had their turn. The highest
-     * bidder (if any) wins, pays their bid, and gets the item. If nobody bid,
-     * the item is unsold and no budgets change. The bidder queue is then
-     * rotated one extra place so the starting bidder changes next item.
-     *
-     * @throws IllegalStateException if there is no active round or some
-     *                               bidders have not had their turn yet
+     * Executes automatic turns for consecutive proxy bidders until either a
+     * manual bidder is up or the round becomes ready to close.
      */
-    public void closeCurrentItem() {
-        if (currentActiveItem == null) {
-            throw new IllegalStateException("No item is being auctioned");
+    public void processAutoProxyTurns()
+    {
+        while (roundActive && !isReadyToClose())
+        {
+            Bidder current = bidders.peek();
+            double limit =
+                current.getEffectiveProxyLimit(currentItem.getCategory());
+            if (limit <= 0.0)
+            {
+                break; // Manual bidder's turn
+            }
+
+            // If this bidder already holds the highest bid, auto-pass to let
+            // others respond
+            if (currentItem.getHighestBidder() == current)
+            {
+                notifyListeners(
+                    "[Auto-Proxy] " + current.getName()
+                        + " holds high bid and passes.");
+                advanceTurn();
+                continue;
+            }
+
+            double nextBid = currentItem.getCurrentBid() + PROXY_BID_INCREMENT;
+            if (nextBid <= limit && nextBid <= current.getBudget())
+            {
+                currentItem.recordBid(current, nextBid);
+                notifyListeners(
+                    "[Auto-Proxy] " + current.getName() + " auto-bid $"
+                        + String.format("%.2f", nextBid));
+                advanceTurn();
+            }
+            else
+            {
+                notifyListeners(
+                    "[Auto-Proxy] " + current.getName()
+                        + " reached proxy cap ($" + String.format("%.2f", limit)
+                        + ") and passed.");
+                advanceTurn();
+            }
         }
-        if (turnsRemaining > 0) {
-            throw new IllegalStateException("Some bidders have not had a turn");
+    }
+
+
+    private void advanceTurn()
+    {
+        Bidder finished = bidders.dequeue();
+        bidders.enqueue(finished);
+
+        turnsRemainingInLoop--;
+        if (turnsRemainingInLoop <= 0)
+        {
+            currentLoop++;
+            if (currentLoop <= maxLoops)
+            {
+                turnsRemainingInLoop = bidders.size();
+                notifyListeners(
+                    "Advancing to Bid Loop " + currentLoop + " of " + maxLoops);
+            }
         }
-        Bidder winner = currentActiveItem.getHighestBidder();
-        if (winner != null) {
-            winner.deduct(currentActiveItem.getCurrentBid());
-            winner.addWonItem(currentActiveItem);
+    }
+
+
+    /**
+     * Closes the active item, charges the winner if any, and rotates the
+     * starting bidder.
+     */
+    public void closeCurrentItem()
+    {
+        if (!roundActive)
+        {
+            throw new IllegalStateException("No active round to close.");
         }
-        closedItems.add(currentActiveItem);
-        lastClosedItem = currentActiveItem;
-        currentActiveItem = null;
-        turnsRemaining = 0;
-        currentLoop = 0;
 
-        // Fairness: shift who goes first on the next item.
-        if (bidderQueue.size() > 1) {
-            bidderQueue.enqueue(bidderQueue.dequeue());
+        Bidder winner = currentItem.getHighestBidder();
+        if (winner != null)
+        {
+            winner.deduct(currentItem.getCurrentBid());
+            winner.addWonItem(currentItem);
+            notifyListeners(
+                "CLOSED: " + currentItem.getName() + " won by "
+                    + winner.getName() + " for $"
+                    + String.format("%.2f", currentItem.getCurrentBid()));
         }
-    }
-
-    /**
-     * @return true if there are items still waiting to be auctioned
-     */
-    public boolean hasMoreItems() {
-        return !itemQueue.isEmpty();
-    }
-
-    /**
-     * @return the item currently up for auction, or null if none
-     */
-    public Item getCurrentItem() {
-        return currentActiveItem;
-    }
-
-    /**
-     * @return the bidder whose turn it is, or null if there is no active turn
-     */
-    public Bidder getCurrentBidder() {
-        if (currentActiveItem == null || turnsRemaining == 0) {
-            return null;
+        else
+        {
+            notifyListeners(
+                "CLOSED: " + currentItem.getName() + " went unsold.");
         }
-        return bidderQueue.peek();
-    }
-    
-    /**
-     * @return the current bid loop number (1 up to MAX_LOOPS)
-     */
-    public int getCurrentLoop() {
-        return currentLoop;
-    }
 
-    /**
-     * @return maximum allowed loops per item
-     */
-    public int getMaxLoops() {
-        return MAX_LOOPS;
+        // Extra rotation so a different bidder leads the next item
+        if (!bidders.isEmpty())
+        {
+            bidders.enqueue(bidders.dequeue());
+        }
+
+        lastClosedItem = currentItem;
+        closedItems.add(currentItem);
+        currentItem = null;
+        roundActive = false;
     }
 
-    // ----- Extras beyond the Deliverable 2 signatures (for the controller) -----
 
-    /**
-     * @return true if an item is being auctioned (even if all turns are done
-     *         but it has not been closed yet)
-     */
-    public boolean isRoundActive() {
-        return currentActiveItem != null;
-    }
-
-    /**
-     * @return true if the active item has had every bidder's turn and is ready
-     *         for closeCurrentItem()
-     */
-    public boolean isReadyToClose() {
-        return currentActiveItem != null && (turnsRemaining == 0 || currentLoop > MAX_LOOPS);
-    }
-
-    /**
-     * @return the most recently closed item (check getHighestBidder() for the
-     *         winner, null if unsold), or null if no item has closed yet
-     */
-    public Item getLastClosedItem() {
+    public Item getLastClosedItem()
+    {
         return lastClosedItem;
     }
 
-    /**
-     * @return a read-only list of all closed items in the order they were
-     *         auctioned; an item with a null highest bidder went unsold
-     */
-    public List<Item> getClosedItems() {
+
+    public List<Item> getClosedItems()
+    {
         return Collections.unmodifiableList(closedItems);
     }
 
-    // ----- Helpers -----
 
-    private void requireActiveTurn() {
-        if (currentActiveItem == null || (turnsRemaining == 0 && currentLoop <= MAX_LOOPS)) {
-            throw new IllegalStateException("There is no active turn");
-        }
+    public List<Bidder> getAllBidders()
+    {
+        return Collections.unmodifiableList(allBidders);
     }
 
-    private void advanceTurn() {
-        bidderQueue.enqueue(bidderQueue.dequeue());
-        turnsRemaining--;
-        
-        if (turnsRemaining <= 0 && currentActiveItem != null) {
-            currentLoop++;
-            if (currentLoop <= MAX_LOOPS) {
-                turnsRemaining = bidderQueue.size();
+
+    /**
+     * Exports all completed auction results and remaining bidder budgets to a
+     * text file.
+     *
+     * @param filename
+     *            destination file path
+     * @throws IOException
+     *             if writing fails
+     */
+    public void exportSummary(String filename)
+        throws IOException
+    {
+        if (filename == null || filename.trim().isEmpty())
+        {
+            throw new IllegalArgumentException("Filename cannot be blank.");
+        }
+
+        try (PrintWriter out = new PrintWriter(new FileWriter(filename.trim())))
+        {
+            out.println("=== AUCTION SIMULATION SUMMARY ===");
+            out.println("Items Auctioned: " + closedItems.size());
+            out.println();
+
+            for (Item item : closedItems)
+            {
+                if (item.getHighestBidder() != null)
+                {
+                    out.printf(
+                        "- %s [%s]: Won by %s for $%.2f%n",
+                        item.getName(),
+                        item.getCategory(),
+                        item.getHighestBidder().getName(),
+                        item.getCurrentBid());
+                }
+                else
+                {
+                    out.printf(
+                        "- %s [%s]: Unsold (Start: $%.2f)%n",
+                        item.getName(),
+                        item.getCategory(),
+                        item.getStartPrice());
+                }
+            }
+
+            out.println();
+            out.println("=== FINAL BIDDER BALANCES ===");
+            for (Bidder b : allBidders)
+            {
+                out.printf(
+                    "- %s: $%.2f remaining (%d items won)%n",
+                    b.getName(),
+                    b.getBudget(),
+                    b.getWonItems().size());
             }
         }
+        notifyListeners("Exported auction summary to " + filename.trim());
     }
 }

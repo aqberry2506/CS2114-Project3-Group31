@@ -1,10 +1,12 @@
 /**
- * A tiny driver that runs one auction using only the model classes
- * (no view, no controller).
+ * A tiny driver that runs one auction using only the model classes (no view, no
+ * controller).
  */
-public class ModelDriver {
+public class ModelDriver
+{
 
-    public static void main(String[] args) {
+    public static void main(String[] args)
+    {
         AuctionSim sim = new AuctionSim();
         sim.addBidder(new Bidder("Alex", 100, "Sports"));
         sim.addBidder(new Bidder("Bea", 50, "Cards"));
@@ -16,7 +18,8 @@ public class ModelDriver {
         sim.closeCurrentItem();
 
         Item shoes = sim.getLastClosedItem();
-        System.out.println(shoes.getHighestBidder().getName()
-            + " won " + shoes.getName() + " at " + shoes.getCurrentBid());
+        System.out.println(
+            shoes.getHighestBidder().getName() + " won " + shoes.getName()
+                + " at " + shoes.getCurrentBid());
     }
 }

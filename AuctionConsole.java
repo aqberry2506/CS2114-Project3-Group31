@@ -1,11 +1,11 @@
 import java.util.Scanner;
 
 /**
- * Console view for the Auction Simulator. Handles user input and displays
- * auction information.
+ * Console view for the Auction Simulator. Handles user input, displays
+ * auction information, and receives automatic state updates from AuctionSim.
  */
 public class AuctionConsole
-    implements AuctionController.AuctionView
+    implements AuctionController.AuctionView, AuctionListener
 {
     private final Scanner scanner;
     private final AuctionController controller;
@@ -17,9 +17,15 @@ public class AuctionConsole
         this.sim = sim;
         this.scanner = new Scanner(System.in);
         this.controller = new AuctionController(sim, this);
+        this.controller.registerListener(this);
         this.inputError = false;
     }
 
+    @Override
+    public void onStateChanged(String eventMessage)
+    {
+        System.out.println("  [Update] " + eventMessage);
+    }
 
     @Override
     public void showError(String message)
@@ -28,20 +34,18 @@ public class AuctionConsole
         inputError = true;
     }
 
-
     @Override
     public void showMessage(String message)
     {
         System.out.println(message);
     }
 
-
     @Override
     public void refresh()
     {
         Item item = sim.getCurrentItem();
 
-        if (item == null)
+        if (item == null || sim.isReadyToClose())
         {
             return;
         }
@@ -79,13 +83,11 @@ public class AuctionConsole
         System.out.println("-------------------------");
     }
 
-
     @Override
     public void promptBid()
     {
         System.out.println("Please enter a valid bid.");
     }
-
 
     @Override
     public void promptBidderDetails()
@@ -93,13 +95,11 @@ public class AuctionConsole
         System.out.println("Please enter the bidder details again.");
     }
 
-
     @Override
     public void promptItemDetails()
     {
         System.out.println("Please enter the item details again.");
     }
-
 
     @Override
     public void showResultsText(String text)
@@ -109,12 +109,24 @@ public class AuctionConsole
         System.out.println("===========================");
     }
 
-
     public String readLine()
     {
         return scanner.nextLine().trim();
     }
 
+    private String readNonBlank(String prompt)
+    {
+        while (true)
+        {
+            System.out.print(prompt);
+            String value = readLine();
+            if (!value.isEmpty())
+            {
+                return value;
+            }
+            System.out.println("Error: Value cannot be blank. Please try again.");
+        }
+    }
 
     private int readCount(String message)
     {
@@ -140,7 +152,6 @@ public class AuctionConsole
         }
     }
 
-
     private double readAmount(String message)
     {
         while (true)
@@ -165,6 +176,31 @@ public class AuctionConsole
         }
     }
 
+    private double readOptionalProxyCap(double budget)
+    {
+        while (true)
+        {
+            System.out.print("Auto-proxy max bid (0 or Enter for manual): ");
+            String raw = readLine();
+            if (raw.isEmpty())
+            {
+                return 0.0;
+            }
+            try
+            {
+                double cap = Double.parseDouble(raw);
+                if (Double.isFinite(cap) && cap >= 0 && cap <= budget)
+                {
+                    return cap;
+                }
+            }
+            catch (NumberFormatException e)
+            {
+                // Ask again for valid input.
+            }
+            System.out.println("Enter a number between 0 and " + String.format("%.2f", budget) + ".");
+        }
+    }
 
     private void addBidders()
     {
@@ -178,20 +214,20 @@ public class AuctionConsole
 
                 System.out.println("\nBidder " + (i + 1));
 
-                System.out.print("Name: ");
-                String name = readLine();
+                String name = readNonBlank("Name: ");
 
                 double budget = readAmount("Budget: $");
 
-                System.out.print("Preferred Category: ");
+                System.out.print("Preferred Category (optional): ");
                 String preference = readLine();
 
-                controller.createBidder(name, budget, preference);
+                double proxyCap = readOptionalProxyCap(budget);
+
+                controller.createBidder(name, budget, preference, proxyCap);
             }
             while (inputError);
         }
     }
-
 
     private void addItems()
     {
@@ -205,20 +241,17 @@ public class AuctionConsole
 
                 System.out.println("\nItem " + (i + 1));
 
-                System.out.print("Name: ");
-                String name = readLine();
+                String name = readNonBlank("Name: ");
 
                 double price = readAmount("Starting Price: $");
 
-                System.out.print("Category: ");
-                String category = readLine();
+                String category = readNonBlank("Category: ");
 
                 controller.createItem(name, price, category);
             }
             while (inputError);
         }
     }
-
 
     private void runAuction()
     {
@@ -233,16 +266,24 @@ public class AuctionConsole
 
             while (sim.getCurrentItem() != null)
             {
-                Bidder bidder = sim.getCurrentBidder();
+                controller.runAutoProxyTurns();
 
-                if (bidder == null || sim.isReadyToClose())
+                if (sim.getCurrentItem() == null || sim.isReadyToClose())
                 {
                     controller.finishRound();
                     break;
                 }
 
-                System.out.print("\nEnter bid amount or 'pass': ");
+                Bidder bidder = sim.getCurrentBidder();
+                if (bidder == null)
+                {
+                    controller.finishRound();
+                    break;
+                }
 
+                refresh();
+
+                System.out.print("\nEnter bid amount or 'pass': ");
                 String input = readLine();
 
                 if (input.equalsIgnoreCase("pass"))
@@ -253,7 +294,7 @@ public class AuctionConsole
                 {
                     controller.submitBid(input);
                 }
-                
+
                 if (sim.isReadyToClose() && sim.getCurrentItem() != null)
                 {
                     controller.finishRound();
@@ -263,8 +304,8 @@ public class AuctionConsole
         }
 
         controller.showResults();
+        controller.exportSummary("auction_summary.txt");
     }
-
 
     public void run()
     {
@@ -285,7 +326,6 @@ public class AuctionConsole
 
         System.out.println("\nThank you for participating!");
     }
-
 
     public static void main(String[] args)
     {

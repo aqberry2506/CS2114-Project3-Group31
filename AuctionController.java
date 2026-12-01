@@ -1,5 +1,6 @@
-import java.util.List;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 
 public class AuctionController
 {
@@ -14,33 +15,44 @@ public class AuctionController
         void showResultsText(String text);  // final results screen
     }
 
-    // ~ Fields ................................................................
     private final AuctionSim sim;
     private final AuctionView view;
     private final List<String> results = new ArrayList<>();
 
-    // ~ Constructors ..........................................................
-    /**
-     * 
-     */
     public AuctionController(AuctionSim sim, AuctionView view)
     {
         this.sim = sim;
         this.view = view;
-
     }
 
+    public void registerListener(AuctionListener listener)
+    {
+        sim.addListener(listener);
+    }
 
-    // ~Public Methods ........................................................
-    /**
-     * 
-     */
     public void createBidder(String name, double budget, String preference)
     {
+        createBidder(name, budget, preference, 0.0);
+    }
+
+    public void createBidder(String name, double budget, String preference, double maxProxyBid)
+    {
+        if (name == null || name.trim().isEmpty())
+        {
+            view.showError("Bidder name cannot be blank.");
+            view.promptBidderDetails();
+            return;
+        }
+
         try
         {
-            sim.addBidder(new Bidder(name, budget, preference));
-            view.showMessage("New Bidder added: " + name + "!");
+            Bidder bidder = new Bidder(name.trim(), budget, preference);
+            if (maxProxyBid > 0)
+            {
+                bidder.setMaxProxyBid(maxProxyBid);
+            }
+            sim.addBidder(bidder);
+            view.showMessage("New Bidder added: " + bidder.getName() + "!");
         }
         catch (IllegalArgumentException e)
         {
@@ -49,16 +61,19 @@ public class AuctionController
         }
     }
 
-
-    /**
-     * 
-     */
     public void createItem(String name, double startPrice, String category)
     {
+        if (name == null || name.trim().isEmpty())
+        {
+            view.showError("Item name cannot be blank.");
+            view.promptItemDetails();
+            return;
+        }
+
         try
         {
-            sim.addItem(new Item(name, startPrice, category));
-            view.showMessage("Added item " + name + ".");
+            sim.addItem(new Item(name.trim(), startPrice, category));
+            view.showMessage("Added item " + name.trim() + ".");
         }
         catch (IllegalArgumentException e)
         {
@@ -67,21 +82,17 @@ public class AuctionController
         }
     }
 
-
     public void startAuction()
     {
         try
         {
             sim.startNextItem();
-            view.refresh();
         }
         catch (IllegalStateException e)
         {
-
             view.showMessage(e.getMessage());
         }
     }
-
 
     public void submitBid(String input)
     {
@@ -113,11 +124,7 @@ public class AuctionController
 
         try
         {
-            if (sim.placeBid(amount))
-            {
-                view.refresh();
-            }
-            else
+            if (!sim.placeBid(amount))
             {
                 view.showError("Bid is too low or exceeds your budget.");
                 view.promptBid();
@@ -129,13 +136,11 @@ public class AuctionController
         }
     }
 
-
     public void pass()
     {
         try
         {
             sim.passTurn();
-            view.refresh();
         }
         catch (IllegalStateException e)
         {
@@ -143,42 +148,66 @@ public class AuctionController
         }
     }
 
+    public void runAutoProxyTurns()
+    {
+        try
+        {
+            sim.processAutoProxyTurns();
+        }
+        catch (IllegalStateException e)
+        {
+            view.showError(e.getMessage());
+        }
+    }
 
     public void finishRound()
     {
         try
         {
-
             Item item = sim.getCurrentItem();
-            Bidder winner = (item == null) ? null : item.getHighestBidder();
-            double price = (item == null) ? 0 : item.getCurrentBid();
+            if (item == null)
+            {
+                return;
+            }
+            String itemName = item.getName();
+            Bidder winner = item.getHighestBidder();
+            double price = item.getCurrentBid();
 
             sim.closeCurrentItem();
 
             String line = (winner == null)
-                ? item.getName() + ": unsold (no bids)."
-                : item.getName() + ": won by " + winner.getName() + " for $"
+                ? itemName + ": unsold (no bids)."
+                : itemName + ": won by " + winner.getName() + " for $"
                     + String.format("%.2f", price) + ".";
             results.add(line);
             view.showMessage(line);
-            view.refresh();
         }
         catch (IllegalStateException e)
         {
             view.showError("Round can't be closed yet: " + e.getMessage());
         }
     }
-
-
+    
     public void showResults()
     {
         if (results.isEmpty())
         {
-            view.showMessage(
-                "No results yet. Finish at least one round first.");
+            view.showMessage("No results yet. Finish at least one round first.");
             return;
         }
         view.showResultsText(String.join("\n", results));
     }
 
+    public void exportSummary(String filename)
+    {
+        try
+        {
+            sim.exportSummary(filename);
+            view.showMessage("Saved auction summary to " + filename);
+        }
+        catch (IOException | IllegalArgumentException e)
+        {
+            view.showError("Could not export summary: " + e.getMessage());
+        }
+    }
 }

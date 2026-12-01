@@ -44,10 +44,16 @@ public class ItemTest
             () -> new Item("Item", 50, null));
         assertThrows(
             IllegalArgumentException.class,
+            () -> new Item("Item", 50, "   "));
+        assertThrows(
+            IllegalArgumentException.class,
             () -> new Item("Item", -10, "Cat"));
         assertThrows(
             IllegalArgumentException.class,
             () -> new Item("Item", Double.NaN, "Cat"));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new Item("Item", Double.POSITIVE_INFINITY, "Cat"));
     }
 
 
@@ -68,6 +74,9 @@ public class ItemTest
             () -> item.recordBid(null, 150.0));
         assertThrows(
             IllegalArgumentException.class,
+            () -> item.recordBid(bidder, 100.0));
+        assertThrows(
+            IllegalArgumentException.class,
             () -> item.recordBid(bidder, 90.0));
         assertThrows(
             IllegalArgumentException.class,
@@ -75,5 +84,8 @@ public class ItemTest
         assertThrows(
             IllegalArgumentException.class,
             () -> item.recordBid(bidder, Double.NaN));
+
+        assertEquals(100.0, item.getCurrentBid());
+        assertNull(item.getHighestBidder());
     }
 }
