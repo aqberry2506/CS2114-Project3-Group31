@@ -1,0 +1,40 @@
+1. What changed from the spec, and why?
+
+Most of our original ideas from the Deliverable 2 spec stayed the same. We still used one generic AuctionQueue<T> 
+(Node<T>) for bidders and items, with AuctionSim handling turns, budgets, unsold items, and item rotation. As we moved 
+into Deliverables 4 and 5, we added a few more features, including multi-round Bid Loops, an AuctionListener interface 
+for updates, automatic proxy bidding with a 10% boost when a bidder's preference matched the item's category, and saving
+a summary file. We added these features to make the auction feel more complete and to meet some of our stretch goals.
+
+2. What does “separation of concerns” mean to you after this project? 
+
+Before this project, I mostly thought it meant keeping print statements out of the model. Now I understand it more as 
+giving each class its own responsibility. The model handles the auction rules, the controller handles input and validation, 
+and the view handles what the user sees. This makes the code easier to work with because changing one part doesn't effect 
+everything else.
+
+3. Where did keeping the model and view apart pay off? 
+
+I think it helped mostly when writing and running our JUnit tests (AuctionQueueTest, ItemTest, BidderTest, AuctionSimTest). 
+Because the model classes don't depend on the console we could test queues, Bid Loops, proxy limits, listener updates, and 
+file export directly without faking terminal input. This allowed us to test the main parts of our program without having to 
+make major changes to the code.
+
+4. What did adding your D4 feature reveal about your design — and what would you draw differently if you started over? 
+
+Adding Bid Loops showed that loop tracking inside AuctionSim got tied up with normal turn rotation, and relying on manual 
+refresh calls led to duplicate status boxes on a turn. If we could start over, I'd keep the loop/round state a bit cleaner 
+and wire up AuctionListener earlier so updates stay in one place.
+
+5. Where did MVC feel like overhead, and how did you handle it? 
+
+Since our program was mainly console based, MVC felt like it added extra steps just to get a prompt or update displayed. 
+This was especially noticeable when we had issues with duplicate status boxes showing up during a turn. We handled this by 
+keeping the input loops in AuctionConsole, having AuctionController handle parsing, and letting AuctionConsole display 
+everything once per manual turn while AuctionListener handled live updates.
+
+6. How did your approach to using GenAI shift across all three projects? 
+
+For most of Scopes and Specs, I didn't see the need to use GenAI at all and worked through the design and test ideas with 
+my group through discussion and compromise. However, in prototypes and Project 3 I found it helpful to use it as a way to 
+check on the completion of the rubric and suggest new ideas and fixes to already stated problems.
